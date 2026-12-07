@@ -42,9 +42,7 @@ struct OfferingService {
         guard let apiKey = Secrets.geminiAPIKey else { throw GeminiServiceError.missingAPIKey }
         let result = try await GeminiService(apiKey: apiKey)
             .enrich(issuerName: offering.issuerName, ticker: offering.ticker)
-        var cache = enrichmentCache.load()
-        cache[offering.id] = result
-        enrichmentCache.save(cache)
+        enrichmentCache.merge([offering.id: result])
         return result
     }
 
@@ -109,10 +107,9 @@ struct OfferingService {
                 return results
             }
 
-            if !fetched.isEmpty {
-                cache.merge(fetched) { _, new in new }
-                enrichmentCache.save(cache)
-            }
+            // Merge into the cache as saved now, not the copy read above: a refresh on the detail screen, or the
+            // background check, may have saved insights while these calls ran.
+            cache = enrichmentCache.merge(fetched)
         }
 
         return offerings.map { offering in

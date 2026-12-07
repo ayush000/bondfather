@@ -75,6 +75,30 @@ struct EnrichmentCacheTests {
         cache.save(["PNPBOND_13": enrichment])
         #expect(cache.load() == ["PNPBOND_13": enrichment])
     }
+
+    @Test func mergeKeepsEntriesSavedInTheMeantime() throws {
+        let suiteName = "EnrichmentCacheTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let cache = EnrichmentCache(defaults: defaults)
+        let old = try #require(Offering.preview.enrichment)
+        let new = OfferingEnrichment(
+            sector: "Energy",
+            businessSummary: "Runs wind farms.",
+            companyAgeYears: nil,
+            marketFamiliarity: .established,
+            relativeRiskScore: 3,
+            oversubscriptionLikelihood: .critical
+        )
+
+        // B was saved by another refresh after the caller read the cache.
+        cache.save(["A": old, "B": old])
+
+        #expect(cache.merge(["A": new, "C": new]) == ["A": new, "B": old, "C": new])
+        #expect(cache.load() == ["A": new, "B": old, "C": new])
+        #expect(cache.merge([:]) == ["A": new, "B": old, "C": new])
+    }
 }
 
 @MainActor

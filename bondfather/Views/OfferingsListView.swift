@@ -4,6 +4,7 @@ struct OfferingsListView: View {
     @State private var viewModel = OfferingsViewModel()
     @State private var showingSettings = false
     @AppStorage("hasSeenSettingsPrompt") private var hasSeenSettingsPrompt = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -11,7 +12,9 @@ struct OfferingsListView: View {
                 .refreshable { await viewModel.load() }
                 .navigationTitle("Estonian IPOs")
                 .navigationDestination(for: Offering.self) { offering in
-                    OfferingDetailView(offering: offering)
+                    OfferingDetailView(offering: offering) { enrichment in
+                        viewModel.updateEnrichment(enrichment, forOfferingWithId: offering.id)
+                    }
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -26,11 +29,22 @@ struct OfferingsListView: View {
                     })
                 }
         }
-        .task {
-            await viewModel.load()
-            if !hasSeenSettingsPrompt, Secrets.geminiAPIKey == nil {
-                hasSeenSettingsPrompt = true
-                showingSettings = true
+        // Load while the app is in the foreground, and again on each return once the list is an hour old. The daily
+        // background check doesn't update this list. iOS can also launch the app in the background for that check,
+        // and a load started then would be suspended mid-request, so loads wait for the foreground and stop when the
+        // app leaves it.
+        .task(id: scenePhase) {
+            switch scenePhase {
+            case .active:
+                await viewModel.refreshIfStale()
+                if !hasSeenSettingsPrompt, Secrets.geminiAPIKey == nil {
+                    hasSeenSettingsPrompt = true
+                    showingSettings = true
+                }
+            case .background:
+                viewModel.cancelLoad()
+            default:
+                break
             }
         }
     }

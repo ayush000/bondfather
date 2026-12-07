@@ -6,10 +6,10 @@ An iOS app that tracks upcoming public bond offerings on Nasdaq Tallinn and noti
 
 ## Features
 
-- **Upcoming offerings:** reads the [Nasdaq Baltic calendar](https://nasdaqbaltic.com/statistics/en/calendar) for the next 12 months, keeps offerings listed on the Tallinn market, and sorts them by subscription start date. Each row shows the issuer, the subscription period, and the interest rate.
+- **Upcoming offerings:** reads the [Nasdaq Baltic calendar](https://nasdaqbaltic.com/statistics/en/calendar) for the next 12 months, keeps offerings listed on the Tallinn market, and sorts them by subscription start date. Each row shows the issuer, the subscription period, and the interest rate. The list loads when you open the app and reloads when you come back to it after an hour or more. Pull to refresh to reload it sooner.
 - **Bond details:** opens each offering's announcement and pulls out the ISIN, price per security, minimum investment, interest rate, and settlement date.
 - **Issuer insights (optional):** if you add a Gemini API key, each issuer gets a short AI-generated profile: sector, a business summary, company age, how well known it is, a relative risk score from 1 to 5, and how likely the offering is to be oversubscribed. Pull to refresh on the detail screen to regenerate it.
-- **New-offering alerts:** a background task checks once a day, from 06:00 at the earliest, and sends a local notification for any offering it hasn't seen before. iOS decides exactly when the task runs.
+- **New-offering alerts:** a background task checks once a day, from 06:00 at the earliest, and sends a local notification for any offering it hasn't seen before. iOS decides exactly when the task runs. The check only sends alerts: it doesn't update the list on screen.
 
 ## Install
 
