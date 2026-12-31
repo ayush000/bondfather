@@ -12,12 +12,13 @@ nonisolated enum OfferingParser {
 
     /// Parses the rows of the calendar table.
     ///
-    /// Returns nil when the page has no table body, which usually means an error page or a
-    /// layout change rather than an empty calendar.
+    /// When nothing matches the filter, the site leaves the table out and says "Nothing found" instead, so that
+    /// counts as an empty calendar. Returns nil when the page has neither, which usually means an error page or a
+    /// layout change.
     static func parseCalendar(html: String, baseURL: URL? = nil) -> [CalendarEntry]? {
         guard let bodyStart = html.range(of: "<tbody>"),
             let bodyEnd = html.range(of: "</tbody>", range: bodyStart.upperBound..<html.endIndex)
-        else { return nil }
+        else { return html.contains(/>\s*Nothing found\s*</) ? [] : nil }
         let body = html[bodyStart.upperBound..<bodyEnd.lowerBound]
         return body.matches(of: /(?s)<tr[^>]*>(.*?)<\/tr>/).compactMap { parseRow($0.1, baseURL: baseURL) }
     }

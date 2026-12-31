@@ -62,6 +62,10 @@ struct OfferingParserTests {
         #expect(OfferingParser.parseCalendar(html: "<html><body>Service unavailable</body></html>") == nil)
     }
 
+    @Test func returnsEmptyListWhenSiteFindsNothing() {
+        #expect(OfferingParser.parseCalendar(html: Fixtures.emptyCalendarPage, baseURL: baseURL) == [])
+    }
+
     @Test func returnsEmptyListForEmptyTable() {
         #expect(OfferingParser.parseCalendar(html: "<table><tbody>\n</tbody></table>") == [])
     }

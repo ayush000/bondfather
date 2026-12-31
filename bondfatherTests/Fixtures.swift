@@ -66,6 +66,14 @@ enum Fixtures {
         </body></html>
         """#
 
+    /// What the calendar shows when no event matches the filter: a message, and no table at all.
+    static let emptyCalendarPage = #"""
+        <html><body>
+        <a href="/statistics/en/calendar?download=1&filter=1&from=2026-12-31&to=2027-12-31&category=227" class="ico-avatar">Add all events to your calendar</a>
+        <p class="py-2 px-2">Nothing found</p>
+        </body></html>
+        """#
+
     static let announcementPage = #"""
         <div id="view-body"><p>
         <span style="font-size:12pt;">5 528 bonds of AS PN Project are being publicly offered to investors in Lithuania, Latvia and Estonia.</span></p>
