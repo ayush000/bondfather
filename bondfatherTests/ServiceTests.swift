@@ -121,6 +121,60 @@ struct OfferingServiceTests {
     }
 }
 
+@MainActor
+struct CalendarPagingTests {
+    private let firstPage = URL(string: "https://nasdaqbaltic.com/statistics/en/calendar?filter=1")!
+
+    /// Serves the given pages by their `page` parameter, with the first page under a URL that has none.
+    private func tickers(from pages: [Int: String]) async throws -> [String?] {
+        let entries = try await OfferingService.fetchCalendar(from: firstPage) { url in
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: true)?.queryItems
+            let page = query?.first { $0.name == "page" }?.value.flatMap(Int.init) ?? 1
+            guard let html = pages[page] else { throw URLError(.badServerResponse) }
+            return html
+        }
+        return entries.map(\.offering.ticker)
+    }
+
+    @Test func loadsEveryPageInOrder() async throws {
+        let pages = [
+            1: Fixtures.calendarPage(ticker: "A", next: 2),
+            2: Fixtures.calendarPage(ticker: "B", next: 3),
+            3: Fixtures.calendarPage(ticker: "C", next: nil),
+        ]
+        #expect(try await tickers(from: pages) == ["A", "B", "C"])
+    }
+
+    @Test func loadsASinglePage() async throws {
+        #expect(try await tickers(from: [1: Fixtures.calendarPage(ticker: "A", next: nil)]) == ["A"])
+        #expect(try await tickers(from: [1: Fixtures.emptyCalendarPage]).isEmpty)
+    }
+
+    @Test func dropsARowRepeatedOnTheNextPage() async throws {
+        let pages = [
+            1: Fixtures.calendarPage(ticker: "A", next: 2),
+            2: Fixtures.calendarPage(ticker: "A", next: nil),
+        ]
+        #expect(try await tickers(from: pages) == ["A"])
+    }
+
+    @Test func stopsWhenPagesLinkInACircle() async throws {
+        let pages = [
+            1: Fixtures.calendarPage(ticker: "A", next: 2),
+            2: Fixtures.calendarPage(ticker: "B", next: 2),
+        ]
+        #expect(try await tickers(from: pages) == ["A", "B"])
+    }
+
+    @Test func failsWhenALaterPageCannotBeLoadedOrRead() async {
+        let first = Fixtures.calendarPage(ticker: "A", next: 2)
+        await #expect(throws: URLError.self) { try await tickers(from: [1: first]) }
+        await #expect(throws: OfferingServiceError.self) {
+            try await tickers(from: [1: first, 2: "<html><body>Service unavailable</body></html>"])
+        }
+    }
+}
+
 struct BackgroundScheduleTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)

@@ -28,10 +28,7 @@ struct OfferingService {
 
     func fetchOfferings() async throws -> [Offering] {
         let url = try Self.calendarURL(from: .now)
-        let html = try await Self.fetchHTML(from: url, maxAttempts: 3)
-        guard let entries = OfferingParser.parseCalendar(html: html, baseURL: url) else {
-            throw OfferingServiceError.unexpectedPageFormat
-        }
+        let entries = try await Self.fetchCalendar(from: url) { try await Self.fetchHTML(from: $0, maxAttempts: 3) }
         let tallinnEntries = entries.filter { $0.offering.markets.contains(Self.tallinnMarket) }
         let offerings = await attachDetails(to: tallinnEntries)
         return await attachEnrichment(to: offerings)
@@ -44,6 +41,31 @@ struct OfferingService {
             .enrich(issuerName: offering.issuerName, ticker: offering.ticker)
         enrichmentCache.merge([offering.id: result])
         return result
+    }
+
+    // MARK: - Calendar
+
+    /// Loads the calendar from the given page to the last. If any page fails, the whole load fails, so a shortened
+    /// list never passes for a complete one.
+    static func fetchCalendar(
+        from url: URL,
+        fetchPage: (URL) async throws -> String
+    ) async throws -> [OfferingParser.CalendarEntry] {
+        var entries: [OfferingParser.CalendarEntry] = []
+        var visited: Set<URL> = []
+        var nextURL: URL? = url
+        // Stop at a page seen before, so a faulty "next" link can't keep this going forever.
+        while let pageURL = nextURL, visited.insert(pageURL).inserted {
+            let html = try await fetchPage(pageURL)
+            guard let pageEntries = OfferingParser.parseCalendar(html: html, baseURL: pageURL) else {
+                throw OfferingServiceError.unexpectedPageFormat
+            }
+            // An event added between two requests pushes a row onto the next page, where it shows up again.
+            let newEntries = pageEntries.filter { !entries.contains($0) }
+            entries.append(contentsOf: newEntries)
+            nextURL = OfferingParser.nextPageURL(html: html, baseURL: pageURL)
+        }
+        return entries
     }
 
     // MARK: - Details

@@ -101,7 +101,7 @@ bondfatherTests/     unit tests
 ```
 
 - Offerings are keyed by ticker. If an offering has no ticker, a SHA-256 hash of the issuer name is used instead.
-- The calendar and announcement pages are parsed with regular expressions, so a layout change on nasdaqbaltic.com can break parsing. The parser tests use markup taken from the live pages.
+- The calendar and announcement pages are parsed with regular expressions, so a layout change on nasdaqbaltic.com can break parsing. The parser tests use markup taken from the live pages. Announcements written by the issuer, not by Nasdaq, word the terms freely, so a detail can be missing when the wording is new.
 - Errors are logged with `os.Logger` under the app's bundle identifier. Filter by it in Console.app to debug a device.
 - The original design spec and implementation plan are in [`docs/superpowers`](docs/superpowers). The code has since moved on from them in places.
 

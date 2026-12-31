@@ -23,28 +23,92 @@ nonisolated enum OfferingParser {
         return body.matches(of: /(?s)<tr[^>]*>(.*?)<\/tr>/).compactMap { parseRow($0.1, baseURL: baseURL) }
     }
 
-    /// Extracts the bond terms from an offering's announcement page.
-    static func parseDetails(html: String) -> OfferingDetails {
-        let text =
-            html
-            .replacing(/<[^>]+>/, with: " ")
-            .replacing(/\s+/, with: " ")
+    /// The address of the calendar page after this one, or nil on the last page. The site lists 25 events per page.
+    static func nextPageURL(html: String, baseURL: URL) -> URL? {
+        html.firstMatch(of: /<a class="page-link"[^>]*href="([^"]+)"[^>]*>\s*next\b/).flatMap { match in
+            URL(string: decodeEntities(String(match.1)), relativeTo: baseURL)?.absoluteURL
+        }
+    }
 
-        // Each free-text value runs until the next known field label.
-        let nextLabel =
-            #"(?=\s+(?:Price of one security|Minimum investment|Interest rate|Offering period|Settlement date|ISIN code)\b|$)"#
+    /// Extracts the bond terms from an offering's announcement page.
+    ///
+    /// Nasdaq's own notices list the terms in a table with fixed labels. Notices written by the issuer word them
+    /// freely, and some are only in Estonian, so each term is looked up under its table label first and then under
+    /// the other wordings seen in practice. A term that isn't found stays nil.
+    static func parseDetails(html: String) -> OfferingDetails {
+        let text = decodeEntities(html.replacing(/<[^>]+>/, with: " ")).replacing(/\s+/, with: " ")
 
         var details = OfferingDetails()
-        if let rate = firstCapture(in: text, pattern: #"Interest rate[\s:]*([0-9]+(?:[.,][0-9]+)?)\s*%"#) {
-            details.interestRate = Double(rate.replacing(",", with: "."))
-        }
-        details.isin = firstCapture(in: text, pattern: #"ISIN code[\s:]*([A-Z]{2}[A-Z0-9]{9}[0-9])"#)
-        details.priceOfSecurity = firstCapture(in: text, pattern: #"Price of one security[\s:]*(.+?)"# + nextLabel)
+        details.isin = firstCapture(
+            in: text, patterns: [#"\bISIN(?:[\s-]*(?:code|kood\w*))?[\s:–-]*([A-Z]{2}[A-Z0-9]{9}[0-9])\b"#])
+        details.interestRate = firstCapture(in: text, patterns: interestRatePatterns)
+            .flatMap { Double($0.replacing(",", with: ".")) }
+        details.priceOfSecurity = firstCapture(in: text, patterns: pricePatterns)
         details.minimumInvestment = firstCapture(
-            in: text, pattern: #"Minimum investment amount[\s:]*(.+?)"# + nextLabel)
-        details.settlementDate = firstCapture(
-            in: text, pattern: #"Settlement date[\s:]*([0-9]{2}\.[0-9]{2}\.[0-9]{4})"#)
+            in: text, patterns: [#"Minimum investment amount[\s:]*(.+?)"# + nextLabel])
+        details.settlementDate = firstCapture(in: text, patterns: settlementDatePatterns).flatMap(numericDate)
         return details
+    }
+
+    // MARK: - Announcement wordings
+
+    /// Ends a free-text table value: it runs until the next known field label.
+    private static let nextLabel =
+        #"(?=\s+(?:Price of one|Minimum investment|Interest rate|Offering period|Settlement date|ISIN code)\b|$)"#
+
+    private static let interestRatePatterns: [String] = {
+        let rate = #"([0-9]+(?:[.,][0-9]+)?)\s*(?:%|per\s?cent)"#
+        return [
+            // "Interest rate 8.00%", "fixed interest rate of 6.25% per annum", "Interest rate – 10 per cent"
+            #"Interest rate[\s:–-]*(?:of\s+)?"# + rate,
+            // "bear interest at a fixed rate of 6.5% per annum"
+            #"\binterest\b[^.%]{0,60}?\brate of\s+"# + rate,
+            // "intressimääraga 11,00% aastas"
+            #"\bintressimäär\w*[\s:–-]*"# + rate,
+        ]
+    }()
+
+    private static let pricePatterns: [String] = {
+        let number = #"(?:[0-9]{1,3}(?:[ ,][0-9]{3})+|[0-9]+)(?:[.,][0-9]+)?"#
+        let amount = #"(?:EUR\s?\#(number)|\#(number)\s?(?:EUR|euros?|eurot)\b)"#
+        return [
+            // "Price of one security EUR 1004.2662 (100.42662%)", also "one share" and "one investment unit"
+            #"Price of one (?:security|share|bond|investment unit|unit)[\s:]*(\#(amount).{0,300}?)"# + nextLabel,
+            // "Issue price EUR 500", "offered at a price of 1,000 euros per bond", "Price (per Bond): EUR 1,000",
+            // "hind ühe võlakirja kohta - 500 eurot"
+            #"\b(?:price|hind)\b[^0-9.%]{0,40}?(\#(amount))"#,
+        ]
+    }()
+
+    private static let settlementDatePatterns: [String] = {
+        // "02.12.2026", "14 May 2026", "8. detsember 2026", "June 17, 2026"
+        let date =
+            #"(?:on or about\s+)?([0-9]{2}\.[0-9]{2}\.[0-9]{4}|[0-9]{1,2}\.? \p{L}+ [0-9]{4}|\p{L}+ [0-9]{1,2},? [0-9]{4})"#
+        return [
+            // "Settlement date 02.12.2026", "Settlement of the Offering on or about 1 April 2026"
+            #"\bSettlement(?: date| of the offer(?:ing)?| and payment for the new shares)?[\s:]*"# + date,
+            // "Value Date On or about 26 March 2026"
+            #"\bValue date[\s:]*"# + date,
+            // "Pakkumise arveldus 8. detsember 2026"
+            #"\barveldus[\s:]*"# + date,
+        ]
+    }()
+
+    /// How the names of the months start in English and Estonian, January first.
+    private static let monthPrefixes = [
+        ["jan", "jaan"], ["feb", "veeb"], ["mar", "mär"], ["apr"], ["may", "mai"], ["jun", "juun"],
+        ["jul", "juul"], ["aug"], ["sep"], ["oct", "okt"], ["nov"], ["dec", "det"],
+    ]
+
+    /// Rewrites a date to the `dd.MM.yyyy` that Nasdaq's own notices use, or returns nil when it isn't a date.
+    private static func numericDate(_ text: String) -> String? {
+        if text.wholeMatch(of: /\d{2}\.\d{2}\.\d{4}/) != nil { return text }
+        let numbers = text.matches(of: /\d+/).compactMap { Int($0.output) }
+        guard numbers.count == 2, (1...31).contains(numbers[0]),
+            let name = text.firstMatch(of: /\p{L}+/)?.output.lowercased(),
+            let month = monthPrefixes.firstIndex(where: { $0.contains(where: name.hasPrefix) })
+        else { return nil }
+        return String(format: "%02d.%02d.%04d", numbers[0], month + 1, numbers[1])
     }
 
     // MARK: - Calendar rows
@@ -86,11 +150,15 @@ nonisolated enum OfferingParser {
 
     // MARK: - Helpers
 
-    private static func firstCapture(in text: String, pattern: String) -> String? {
-        guard let regex = try? Regex(pattern, as: (Substring, Substring).self).ignoresCase(),
-            let match = text.firstMatch(of: regex)
-        else { return nil }
-        return match.1.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// The first capture of the first pattern that matches, ignoring case.
+    private static func firstCapture(in text: String, patterns: [String]) -> String? {
+        for pattern in patterns {
+            guard let regex = try? Regex(pattern, as: (Substring, Substring).self).ignoresCase(),
+                let match = text.firstMatch(of: regex)
+            else { continue }
+            return match.1.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
     }
 
     /// Calendar dates are Gregorian `dd.MM.yyyy`, interpreted as midnight in the device's time zone.

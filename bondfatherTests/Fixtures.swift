@@ -74,6 +74,34 @@ enum Fixtures {
         </body></html>
         """#
 
+    /// A calendar page of a list that runs over several pages, with one row and the site's page links.
+    ///
+    /// - Parameter next: the page that the "next" link leads to, or nil for the last page, which has no such link.
+    static func calendarPage(ticker: String, next: Int?) -> String {
+        let link = "/statistics/en/calendar?filter=1&from=2026-01-01&to=2026-12-31&category=227&page="
+        let nextItem = next.map {
+            #"<li class="page-item"><a class="page-link" data-page="\#($0)" href="\#(link)\#($0)">next &raquo;</a></li>"#
+        }
+        return #"""
+            <table class="table"><tbody>
+              <tr>
+                <td class="text-right">09.11.2026<br><span class="text-muted">30.11.2026</span></td>
+                <td>Issuer <br><strong>\#(ticker)</strong></td>
+                <td><a href="https://view.news.eu.nasdaq.com/view?id=1475833&amp;lang=en"><strong>Public offering</strong></a></td>
+                <td><span class="tickercode text12">TLN</span></td>
+              </tr>
+            </tbody></table>
+            <div class="table-pagination float-right">
+              <ul class="pagination">
+                <li class="page-item"><a class="page-link" data-page="1" href="\#(link)1">&laquo; prev</a></li>
+                <li class="d-none d-sm-block page-item active"><a class="page-link" data-page="1" href="\#(link)1">1</a></li>
+                <li class="d-none d-sm-block page-item "><a class="page-link" data-page="2" href="\#(link)2">2</a></li>
+                \#(nextItem ?? "")
+              </ul>
+            </div>
+            """#
+    }
+
     static let announcementPage = #"""
         <div id="view-body"><p>
         <span style="font-size:12pt;">5 528 bonds of AS PN Project are being publicly offered to investors in Lithuania, Latvia and Estonia.</span></p>
