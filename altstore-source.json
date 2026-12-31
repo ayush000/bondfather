@@ -17,6 +17,13 @@
       ],
       "versions": [
         {
+          "version": "1.5",
+          "date": "2026-12-31",
+          "localizedDescription": "More bond details are filled in: the app now finds the ISIN, price, interest rate and settlement date in announcements that issuers write in their own words, including ones only in Estonian. Prices no longer show stray code. The list now includes every offering when the calendar runs over more than one page.",
+          "downloadURL": "https://github.com/ayush000/bondfather/releases/download/v1.5/bondfather.ipa",
+          "size": 12333318
+        },
+        {
           "version": "1.4",
           "date": "2026-12-31",
           "localizedDescription": "When there are no public offerings on the calendar, the app now says so instead of showing \"Could Not Load Offerings\". The daily background check no longer fails when the calendar is empty.",
